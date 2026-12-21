@@ -1,27 +1,26 @@
 """Evaluate a complete experiment. Labels are first accessed here."""
 import hashlib
-from contextlib import closing
 import json
-import sqlite3
 import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score, roc_auc_score
-from forecast import ROOT, QUESTIONS
+from forecast import ROOT, QUESTIONS, read_scores
 
 
 def evaluate(out):
     config = json.loads((out / "config.json").read_text())
-    parts = []
+    rows = []
     for rank in range(config["shards"]):
-        path = out / f"part-{rank}.sqlite"
-        if not path.exists():
-            raise RuntimeError(f"Missing {path}")
-        with closing(sqlite3.connect(path)) as db:
-            parts.append(pd.read_sql("SELECT id,template,reversed,log_yes-log_no AS margin FROM scores", db))
-    scores = pd.concat(parts)
+        path = out / f"part-{rank}.jsonl"
+        for uid, variants in read_scores(path):
+            for v in variants:
+                rows.append((uid, v["template"], v["reversed"], v["log_yes"] - v["log_no"]))
+    scores = pd.DataFrame(rows, columns=["id", "template", "reversed", "margin"])
+    if scores.empty:
+        raise RuntimeError("No predictions. Resume forecast.py before evaluating.")
     wide = scores.pivot(index="id", columns=["template","reversed"], values="margin")
     questions = pd.read_csv(QUESTIONS).set_index("id")
     expected = sorted(questions.index, key=lambda uid: hashlib.sha256(uid.encode()).digest())[:config["limit"]]

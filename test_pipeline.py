@@ -37,6 +37,18 @@ if __name__ == "__main__":
             args = Namespace(output=folder, rank=rank, shards=2, limit=512, batch=32)
             forecast.run(args, Dummy)
             forecast.run(args, lambda: 1/0)
+        path = Path(folder) / "part-0.jsonl"
+        original = path.read_bytes()
+        path.write_bytes(original[:-20])
+        try:
+            evaluate(Path(folder))
+        except RuntimeError as error:
+            assert "Incomplete final record" in str(error)
+        else:
+            raise AssertionError("Evaluation accepted a partial question")
+        args.rank = 0
+        forecast.run(args, Dummy)
+        assert path.read_bytes() == original
         evaluate(Path(folder))
         assert len(pd.read_csv(Path(folder)/"predictions.csv")) == 512
     print("OK")

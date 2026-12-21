@@ -4,7 +4,7 @@ import csv
 import hashlib
 import json
 import math
-import sqlite3
+import os
 from collections import defaultdict
 from pathlib import Path
 
@@ -61,6 +61,30 @@ def score(engine, items, batch_size):
     return totals
 
 
+def read_scores(path, resume=False):
+    """One newline commits all four variants of a question."""
+    seen = set()
+    variants = {(t, r) for t in ("question", "report") for r in (0, 1)}
+    with path.open("r+b" if resume else "rb") as stream:
+        while True:
+            start = stream.tell()
+            line = stream.readline()
+            if not line:
+                return
+            if not line.endswith(b"\n"):
+                if resume:
+                    stream.truncate(start)
+                    return
+                raise RuntimeError(f"Incomplete final record in {path}. Resume forecast.py.")
+            record = json.loads(line)
+            uid, scores = record["id"], record["scores"]
+            keys = {(x["template"], x["reversed"]) for x in scores}
+            if uid in seen or len(scores) != 4 or keys != variants:
+                raise ValueError(f"Invalid or duplicate question {uid} in {path}")
+            seen.add(uid)
+            yield uid, scores
+
+
 def run(args, load_engine):
     out = ROOT / args.output
     out.mkdir(exist_ok=True, parents=True)
@@ -75,11 +99,9 @@ def run(args, load_engine):
         temp.replace(manifest)
     if manifest.read_text() != encoded:
         raise ValueError("Incompatible run. Choose a fresh --output directory.")
-    db = sqlite3.connect(out / f"part-{args.rank}.sqlite")
-    db.execute("""CREATE TABLE IF NOT EXISTS scores
-        (id TEXT, template TEXT, reversed INTEGER, prompt TEXT, yes TEXT, no TEXT,
-         log_yes REAL, log_no REAL, PRIMARY KEY(id,template,reversed))""")
-    done = {x[0] for x in db.execute("SELECT id FROM scores GROUP BY id HAVING count(*)=4")}
+    path = out / f"part-{args.rank}.jsonl"
+    path.touch(exist_ok=True)
+    done = {uid for uid, _ in read_scores(path, resume=True)}
     with QUESTIONS.open() as f:
         rows = list(csv.DictReader(f))
     # Interleave targets and horizons in small smoke tests.
@@ -90,11 +112,16 @@ def run(args, load_engine):
         for i in range(0, len(work), 256):
             items = [(r["id"], *p) for r in work[i:i+256] for p in prompts(r)]
             results = score(engine, items, args.batch)
-            with db:
-                db.executemany("INSERT OR REPLACE INTO scores VALUES (?,?,?,?,?,?,?,?)",
-                               [(*item, *values) for item, values in zip(items, results)])
+            fields = ("template", "reversed", "prompt", "yes", "no", "log_yes", "log_no")
+            with path.open("ab") as stream:
+                for j in range(0, len(items), 4):
+                    scores = [dict(zip(fields, (*items[k][1:], *results[k])))
+                              for k in range(j, j + 4)]
+                    record = dict(id=items[j][0], scores=scores)
+                    stream.write(json.dumps(record, allow_nan=False).encode() + b"\n")
+                stream.flush()
+                os.fsync(stream.fileno())
             print(args.rank, min(i+256, len(work)), "/", len(work), flush=True)
-    db.close()
 
 
 def load():
