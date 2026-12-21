@@ -1,0 +1,5 @@
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.7.1+cu128
+pandas>=2.1,<3
+scikit-learn>=1.4,<2
+talkie @ https://github.com/talkie-lm/talkie/archive/35317ba3a84861a84c84065bd73faf88ad19329c.zip

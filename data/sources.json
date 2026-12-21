@@ -1,0 +1,17 @@
+{
+  "states": {
+    "url": "https://correlatesofwar.org/wp-content/uploads/States2024.zip",
+    "member": "States2024/statelist2024.csv",
+    "sha256": "c11689e8c0aa70ede855f6b605c4dd71c7b04122b71d5827dab5ba06b32e2015"
+  },
+  "war": {
+    "url": "https://correlatesofwar.org/wp-content/uploads/Dyadic-Interstate-War-Dataset.zip",
+    "member": "directed_dyadic_war.csv",
+    "sha256": "b9699346ef1faf7118447861c63441042139052169f4c1f199d39ad909cde382"
+  },
+  "mid": {
+    "url": "https://correlatesofwar.org/wp-content/uploads/Dyadic-MIDs-4.02.zip",
+    "member": "dyadic_mid_4.02.csv",
+    "sha256": "740afa58c847a6724b0b679d37f894663999b2a0525a8a7b6d330a648d9a64f4"
+  }
+}
